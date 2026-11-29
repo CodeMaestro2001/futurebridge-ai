@@ -1,0 +1,14 @@
+services:
+  web:
+    restart: "no"
+
+  api:
+    restart: "no"
+
+  ai-service:
+    restart: "no"
+    ports:
+      - "127.0.0.1:${AI_SERVICE_PORT:-18000}:8000"
+
+  postgres:
+    restart: "no"
