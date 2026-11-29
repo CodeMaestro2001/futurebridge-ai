@@ -1,6 +1,67 @@
 name: futurebridge
 
 services:
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    image: futurebridge-web:local
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://api:8080
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(response => { if (!response.ok) process.exit(1) }).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    image: futurebridge-api:local
+    restart: unless-stopped
+    environment:
+      AI_SERVICE_URL: http://ai-service:8000
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget --quiet --tries=1 --spider http://127.0.0.1:8080/actuator/health/readiness || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  ai-service:
+    build:
+      context: ./apps/ai-service
+      dockerfile: Dockerfile
+    image: futurebridge-ai-service:local
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://api:8080
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
   postgres:
     image: pgvector/pgvector:pg17
     container_name: futurebridge-postgres
