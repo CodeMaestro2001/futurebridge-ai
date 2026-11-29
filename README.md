@@ -35,6 +35,20 @@ The project follows a monorepo architecture consisting of three independently de
 
 The proposed architecture uses a modular monolith backend, an independent RAG service, PostgreSQL, and pgvector.
 
+The Step 07 development diagnostics path performs real application-level checks:
+
+```text
+Browser
+  -> Next.js GET /api/system/status
+  -> Spring Boot GET /api/v1/system/status
+     -> futurebridge_app as futurebridge_api
+     -> FastAPI GET /ready
+        -> futurebridge_knowledge as futurebridge_ai
+        -> pgvector distance operation
+```
+
+Container-to-container calls use Compose service names and internal ports. The browser never receives Docker-internal URLs or database credentials.
+
 ## Engineering Principles
 
 - Clean architecture and modular design
@@ -75,6 +89,8 @@ Never commit `.env`. The file is ignored by Git. Do not change credentials for a
 
 `DB_HOST` and `DB_PORT` describe access from applications running directly on the host. This Windows development machine uses `DB_PORT=5434` because host port 5432 is unavailable. Containers must use the Compose service name `postgres` and internal port `5432`; they must not use `localhost:5434` for container-to-container traffic.
 
+Spring Boot uses only `DB_NAME`, `DB_USERNAME`, and `DB_PASSWORD`. FastAPI uses only `KNOWLEDGE_DB_NAME`, `KNOWLEDGE_DB_USERNAME`, and `KNOWLEDGE_DB_PASSWORD`. Neither application receives the PostgreSQL bootstrap administrator credentials. Pool sizes and bounded connection/query timeouts have documented defaults in `.env.example`.
+
 ### Start the complete environment
 
 Build and start the frontend, API, AI service, and PostgreSQL:
@@ -99,6 +115,10 @@ docker compose -f docker-compose.yml -f docker-compose.ai-access.yml up -d --bui
 | API liveness | `http://127.0.0.1:8080/actuator/health/liveness` | `http://api:8080/actuator/health/liveness` | Localhost |
 | API readiness | `http://127.0.0.1:8080/actuator/health/readiness` | `http://api:8080/actuator/health/readiness` | Localhost |
 | AI health | Not published by default | `http://ai-service:8000/health` | Internal |
+| AI readiness | Not published by default | `http://ai-service:8000/ready` | Internal |
+| Backend system status | `http://127.0.0.1:8080/api/v1/system/status` | `http://api:8080/api/v1/system/status` | Localhost/internal |
+| Frontend status proxy | `http://127.0.0.1:3000/api/system/status` | `http://web:3000/api/system/status` | Development only |
+| System status page | `http://127.0.0.1:3000/system-status` | `http://web:3000/system-status` | Development only |
 | PostgreSQL | `127.0.0.1:${DB_PORT}` | `postgres:5432` | Localhost/internal |
 
 The displayed host ports use the values in `.env`; the defaults are web 3000, API 8080, optional AI 8000, and PostgreSQL 5432.
@@ -124,6 +144,31 @@ Check the internal-only AI endpoint from the Docker network:
 ```bash
 docker compose exec web node -e "fetch('http://ai-service:8000/health').then(r => r.text()).then(console.log)"
 ```
+
+Verify the live end-to-end dependency chain:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:3000/api/system/status
+Invoke-RestMethod http://127.0.0.1:8080/api/v1/system/status
+```
+
+The aggregate endpoints return HTTP 200 only when the application database, AI service, knowledge database, and pgvector check are all verified. A required dependency failure returns sanitized HTTP 503 data. Liveness remains independent of downstream availability. A dependency that cannot be independently determined is reported as `UNKNOWN`.
+
+### Automated tests
+
+Tests run inside their respective Docker image builds. They can also be run directly in suitable local toolchains:
+
+```bash
+cd apps/api && ./mvnw clean verify
+cd apps/ai-service && python -m pytest -q
+cd apps/web && npm test && npm run lint && npm run typecheck && npm run build
+```
+
+Spring and frontend downstream-failure tests use controlled test doubles. FastAPI readiness tests use a fake database adapter, while the final Compose verification exercises real authenticated database connections.
+
+### Schema migration policy
+
+No domain tables or automatic schema generation are enabled. Flyway must be introduced before the Spring-owned application schema receives persistent tables. The AI-owned knowledge schema must receive a separate, explicitly owned migration path before document or embedding tables are added. The bootstrap initialization script is not an application migration mechanism.
 
 ### Useful Docker commands
 
@@ -158,8 +203,10 @@ Never use `docker compose down -v` for the existing development database. To sto
 
 ### Known limitations
 
-- Step 06 verifies containers and network connectivity only; application-level database and service-to-service integrations are not implemented yet.
 - The AI service has no RAG, LLM, or embedding pipeline dependencies at this stage.
+- The system-status page and its frontend proxy are development diagnostics and return 404 when `APP_ENV` is not `development`.
+- Live destructive dependency-failure injection is intentionally excluded from the shared database environment; controlled automated tests cover failure contracts.
+- Service-to-service authentication is not implemented yet. Production requires workload authentication, TLS, private network policy, managed secrets, and monitoring.
 - Local Docker Compose is a development environment and is not a production deployment model.
 - Base image tags must be reviewed and pinned through the project's dependency-update process before production use.
 
