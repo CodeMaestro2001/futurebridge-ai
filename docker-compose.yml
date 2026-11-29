@@ -8,7 +8,11 @@ services:
     image: futurebridge-web:local
     restart: unless-stopped
     environment:
+      APP_ENV: ${APP_ENV:-development}
       API_INTERNAL_URL: http://api:8080
+    depends_on:
+      api:
+        condition: service_started
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     healthcheck:
@@ -30,6 +34,14 @@ services:
     restart: unless-stopped
     environment:
       AI_SERVICE_URL: http://ai-service:8000
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
     healthcheck:
@@ -48,7 +60,14 @@ services:
     image: futurebridge-ai-service:local
     restart: unless-stopped
     environment:
-      API_INTERNAL_URL: http://api:8080
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      KNOWLEDGE_DB_NAME: ${KNOWLEDGE_DB_NAME}
+      KNOWLEDGE_DB_USERNAME: ${KNOWLEDGE_DB_USERNAME}
+      KNOWLEDGE_DB_PASSWORD: ${KNOWLEDGE_DB_PASSWORD:?Set KNOWLEDGE_DB_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
     expose:
       - "8000"
     healthcheck:
