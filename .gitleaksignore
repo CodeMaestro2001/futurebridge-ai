@@ -1,0 +1,2 @@
+# False positive: documented Docker URL http://api:8080 in README.md, not a credential.
+e4696d0fdaa6ece3b30b62ec12918e9ce6378a81:README.md:generic-api-key:99

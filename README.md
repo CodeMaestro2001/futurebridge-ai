@@ -210,6 +210,54 @@ Never use `docker compose down -v` for the existing development database. To sto
 - Local Docker Compose is a development environment and is not a production deployment model.
 - Base image tags must be reviewed and pinned through the project's dependency-update process before production use.
 
+## Continuous integration
+
+The GitHub Actions workflow at `.github/workflows/ci.yml` runs for pull requests targeting `main`, pushes to `main`, and manual dispatches. It uses explicit `ubuntu-24.04` GitHub-hosted runners, read-only repository permissions, immutable action commit pins, bounded job timeouts, dependency caches, and pull-request concurrency cancellation.
+
+The mandatory checks are:
+
+| Check | Responsibility |
+|---|---|
+| Frontend Quality Checks | Node.js 24, locked install, tests, ESLint, TypeScript, production build, and browser-bundle configuration isolation |
+| Backend Quality Checks | Java 21, Maven Wrapper `clean verify`, tests, and executable JAR verification |
+| AI Service Quality Checks | Python 3.12, pinned install, `pip check`, syntax/import validation, and pytest |
+| Security Checks | Full-history Gitleaks, tracked secret-file policy, npm audit, pip-audit, and Trivy dependency/configuration scanning |
+| Docker Integration Tests | Isolated Compose project, disposable credentials/volume, image scans, health waits, and live end-to-end smoke tests |
+| CI Quality Gate | Rejects any mandatory job that failed, was cancelled, or was unexpectedly skipped |
+
+High or critical dependency/image vulnerabilities with an available fix block CI. Secret findings always block CI. A scanner execution or vulnerability-database failure also blocks CI rather than being treated as a clean result. The single Gitleaks exception in `.gitleaksignore` is fingerprint-specific and documents a verified Docker-URL false positive.
+
+The integration job never reads the developer `.env`. It creates a runner-temporary environment file with masked, disposable credentials, uses a unique Compose project, tests `web`, `api`, `ai-service`, PostgreSQL, pgvector, authenticated database identities, and database isolation, then removes only that CI project's resources. Failure logs are sanitized and retained for three days.
+
+### Inspecting and troubleshooting CI
+
+Open the repository's **Actions** tab, select **Continuous Integration**, and inspect the first failed mandatory job. For Docker failures, download the short-lived `docker-diagnostics-*` artifact and review container status, health, and sanitized service logs. A red quality gate is a summary; the upstream job contains the actionable error.
+
+The same smoke checks can be run against an existing development stack from a Bash-compatible shell after loading `.env`:
+
+```bash
+set -a
+source .env
+set +a
+COMPOSE_ENV_FILE=.env bash scripts/ci/smoke-test.sh
+```
+
+### Dependency maintenance
+
+Dependabot checks npm, Maven, pip, GitHub Actions, and all three Dockerfiles weekly using `.github/dependabot.yml`. Compatible minor and patch application updates are grouped where appropriate. Dependency pull requests are never auto-merged and must pass the complete CI Quality Gate.
+
+### Recommended `main` protection
+
+After the workflow has completed successfully at least once, configure `main` to require pull requests and the unique `CI Quality Gate` status check, block force pushes and deletion, resolve review conversations, and use squash merging. Do not require an independent approval while the private repository has only one developer; enable at least one required approval when an independent maintainer is available.
+
+These settings are recommendations only and were not changed automatically. GitHub documents protected branches for private repositories on GitHub Pro, Team, Enterprise Cloud, and Enterprise Server; the repository owner's current plan must be confirmed in GitHub before enabling them. Do not configure a required check until that check has appeared in a successful workflow run.
+
+### CI cost and future delivery
+
+Private-repository GitHub-hosted runner time, cache storage, and artifact storage consume the allowance associated with the repository owner's plan. The workflow limits cost through parallel quality jobs, caching, obsolete-PR cancellation, short timeouts, three-day failure artifacts, no AI model downloads, and a single gated Docker integration build. Review usage under repository or account billing settings before enabling additional workflows or paid capacity.
+
+Step 08 implements continuous integration only. A future deployment workflow should use protected GitHub environments, workload identity instead of long-lived cloud keys, immutable image digests, explicit approvals, provenance, and rollback controls. No image publishing or cloud deployment is performed by this workflow.
+
 ## Project Management
 
 - Jira — Project planning and issue tracking

@@ -83,7 +83,6 @@ services:
 
   postgres:
     image: pgvector/pgvector:pg17
-    container_name: futurebridge-postgres
     restart: unless-stopped
 
     environment:
