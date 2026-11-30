@@ -23,6 +23,7 @@ COPY --from=dependencies /app/node_modules ./node_modules
 COPY . .
 RUN npm test \
     && npm run lint \
+    && npm run typecheck \
     && npm run build
 
 FROM node:24-alpine AS runtime
