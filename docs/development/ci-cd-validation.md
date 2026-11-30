@@ -1,5 +1,11 @@
 # CI/CD Pipeline Final Validation Report
 
+> Update, 2026-11-30: PR #15 run `46373687203` passed frontend, backend, AI and security checks and built the images, but the web image Trivy scan failed. The later image scans and integration tests did not run; remote acceptance remains pending. A local Docker build was subsequently performed, superseding the earlier statement below that no local rebuild was performed.
+
+The reported six fixable HIGH findings were in the base image's global npm dependencies: brace-expansion 5.0.9 and undici 6.28.0. Local inspection of the prior image confirmed those versions under `/usr/local/lib/node_modules/npm`. The runtime stage now removes global npm and its npm/npx launchers; dependency and build stages retain npm. The standalone server and Compose web health check use Node, not npm. The Trivy policy and quality gate remain unchanged. [The brace-expansion advisory](https://github.com/advisories/GHSA-6j4f-fj2g-mc7p) and [undici advisory](https://github.com/nodejs/undici/security/advisories/GHSA-2m5v-pch6-74hx) describe patched versions; removal avoids relying on a base image bundling those versions.
+
+Local validation: `docker compose config --quiet` and `docker compose build web` passed; the latter reused the previously successful test, lint, typecheck and build layer. A separate container from the new image started as UID 1001, had no global npm or npm/npx launchers, and returned HTTP 200 from `/api/health`. Trivy was unavailable locally, so removal of the reported paths is verified but a clean image scan is **pending**. The API and AI image scans and full integration suite remain pending in GitHub Actions. No remote success is claimed.
+
 **Project:** FutureBridge AI  
 **Phase:** Sprint 00 - Engineering Foundation  
 **Task:** Step 08 - CI/CD Pipeline Setup  
