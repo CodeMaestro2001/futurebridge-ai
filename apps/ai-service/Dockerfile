@@ -1,4 +1,4 @@
-FROM python:3.12-slim AS build
+FROM python:3.15-slim AS build
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -16,7 +16,7 @@ COPY app app
 COPY tests tests
 RUN python -m pytest -q
 
-FROM python:3.12-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 # CVE-2026-124851: require the Debian security fix (or a newer version).
 RUN apt-get update \
